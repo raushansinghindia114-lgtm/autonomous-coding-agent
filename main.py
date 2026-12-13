@@ -1,35 +1,53 @@
 from time import perf_counter
+
 from src.llm.gemini_client import GeminiClient
+from src.agents.code_generator import CodeGenerator
+from src.utils.workspace_manager import WorkspaceManager
 
 
 def main():
 
     llm = GeminiClient()
+    agent = CodeGenerator(llm)
+    manager = WorkspaceManager()
 
     print("AUTONOMOUS CODING AGENT")
     print("=" * 50)
 
     while True:
 
-        prompt = input("\nEnter your problem: ")
+        problem = input("\nEnter problem: ")
 
-        if prompt.lower().strip() == "exit":
+        if problem.strip().lower() == "exit":
             break
 
         try:
+
             start = perf_counter()
 
-            response = llm.generate(prompt)
+            code = agent.generate(problem)
+
+            workspace = manager.create_workspace()
+
+            manager.save_problem(workspace, problem)
+
+            file_path = manager.save_code(
+                workspace,
+                code
+            )
 
             latency = perf_counter() - start
 
-            print("\nResponse:\n")
-            print(response)
+            print("\nGenerated Code:\n")
+            print(code)
 
-            print(f"\nLatency: {latency:.2f} seconds")
+            print("\nSyntax validation passed.")
+            print(f"Task ID: {workspace.name}")
+            print(f"Saved to: {file_path}")
+            print(f"Latency: {latency:.2f}s")
 
-        except Exception as error:
-            print(f"Error: {error}")
+        except Exception as e:
+            print(f"Error: {e}")
 
 
 if __name__ == "__main__":

@@ -4,15 +4,20 @@
 # Virtual environment
 .venv/
 
-# Python cache
-__pycache__/
-*.pyc
-
-# Testing
-.pytest_cache/
-
 # Generated code
 outputs/
 
 # IDE configuration
 .vscode/
+
+# Testing artifacts
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Generated workspaces
+workspaces/
