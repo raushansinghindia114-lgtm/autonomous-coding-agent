@@ -1,23 +1,51 @@
-# Environment variables
+# Environment variables and secrets
 .env
+.env.*
+!.env.example
 
-# Virtual environment
+# Virtual environments
 .venv/
-
-# Generated code
-outputs/
-
-# IDE configuration
-.vscode/
-
-# Testing artifacts
-.pytest_cache/
-.coverage
-htmlcov/
+venv/
 
 # Python cache
 __pycache__/
-*.pyc
+*.py[cod]
+
+# Testing and coverage artifacts
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
 
 # Generated workspaces
 workspaces/
+outputs/
+
+# Temporary Docker experiments
+docker_demo/
+
+# Temporary demonstration scripts
+/demo_*.py
+/test_*.py
+
+# Temporary API experiments
+/test_rest_api.py
+/list_models.py
+
+# Logs
+*.log
+logs/
+
+# Python build artifacts
+*.egg-info/
+build/
+dist/
+
+# IDE settings
+.vscode/
+.idea/
+
+# Operating system files
+.DS_Store
+Thumbs.db
