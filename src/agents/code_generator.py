@@ -1,4 +1,7 @@
+import code
+
 from src.llm.base import BaseLLM
+from src.utils.exceptions import InvalidGeneratedCode
 from src.prompts.generation_prompt import build_generation_prompt
 
 from src.utils.code_parser import (
@@ -26,6 +29,6 @@ class CodeGenerator:
         valid, error = validate_syntax(code)
 
         if not valid:
-            raise ValueError(error)
+            raise InvalidGeneratedCode(code, error)
 
         return code
