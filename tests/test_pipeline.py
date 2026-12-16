@@ -15,10 +15,10 @@ from src.orchestration.graph_solver import GraphSolver
 
 from src.agents.code_generator import CodeGenerator
 from src.agents.code_repair_agent import CodeRepairAgent
-from src.agents.test_generator_agent import TestGeneratorAgent
+from src.agents.test_generator_agent import TestGeneratorAgent as CaseGenerator
 
 from src.evaluation.models import TestCase as Case
-from src.evaluation.evaluator import TestCaseEvaluator
+from src.evaluation.evaluator import TestCaseEvaluator as Evaluator
 
 from src.execution.execution_result import (
     ExecutionResult,
@@ -222,13 +222,13 @@ def test_complete_integration(tmp_path):
     solver = GraphSolver(
         generator=CodeGenerator(llm),
         repair_agent=CodeRepairAgent(llm),
-        evaluator=TestCaseEvaluator(executor),
+        evaluator=Evaluator(executor),
         workspace_manager=WorkspaceManager(str(tmp_path)),
         max_repairs=2
     )
 
     pipeline = CodingPipeline(
-        TestGeneratorAgent(llm),
+        CaseGenerator(llm),
         solver
     )
 

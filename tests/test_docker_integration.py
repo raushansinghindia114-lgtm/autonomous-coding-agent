@@ -83,3 +83,19 @@ def test_real_docker_execution(
 
     if expected is not None:
         assert result.stdout.strip() == expected
+
+
+def test_streamed_source_preserves_stdin(tmp_path):
+    code = (
+        "# " + "x" * 50000 + "\n"
+        "assert not {'_run','source','sys','base64'}.intersection(globals())\n"
+        "import sys, os\n"
+        "assert __name__ == '__main__' and sys.argv == ['solution.py']\n"
+        "assert not os.path.exists('problem.txt')\n"
+        "print('✓', input(), sys.stdin.read())"
+    )
+    (tmp_path / "solution.py").write_text(code, encoding="utf-8")
+    (tmp_path / "problem.txt").write_text("private", encoding="utf-8")
+    result = DockerExecutor(stream_source=True).execute(tmp_path, "hello\nworld\n")
+    assert result.status == ExecutionStatus.SUCCESS
+    assert result.stdout.strip() == "✓ hello world"

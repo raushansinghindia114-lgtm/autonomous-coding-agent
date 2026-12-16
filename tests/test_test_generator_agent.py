@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 from src.llm.base import BaseLLM
 from src.agents.test_generator_agent import (
-    TestGeneratorAgent
+    TestGeneratorAgent as CaseGenerator
 )
 
 
@@ -36,7 +36,7 @@ def test_valid_generation(fenced):
 
     llm.generate.return_value = response
 
-    agent = TestGeneratorAgent(llm)
+    agent = CaseGenerator(llm)
 
     cases = agent.generate("Add two integers", 2)
 
@@ -77,7 +77,7 @@ def test_invalid_response(response):
     llm = Mock(spec=BaseLLM)
     llm.generate.return_value = response
 
-    agent = TestGeneratorAgent(llm)
+    agent = CaseGenerator(llm)
 
     with pytest.raises(ValueError):
         agent.generate("Add two integers", 2)
@@ -86,7 +86,7 @@ def test_invalid_response(response):
 def test_empty_problem():
 
     llm = Mock(spec=BaseLLM)
-    agent = TestGeneratorAgent(llm)
+    agent = CaseGenerator(llm)
 
     with pytest.raises(ValueError):
         agent.generate("")
@@ -97,7 +97,7 @@ def test_empty_problem():
 def test_invalid_test_count():
 
     llm = Mock(spec=BaseLLM)
-    agent = TestGeneratorAgent(llm)
+    agent = CaseGenerator(llm)
 
     with pytest.raises(ValueError):
         agent.generate("Add two integers", 0)

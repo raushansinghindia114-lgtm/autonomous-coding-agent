@@ -19,6 +19,7 @@ class SolverState(TypedDict):
     feedback: dict
 
     attempts: Annotated[list[Attempt], add]
+    llm_calls: Annotated[list[dict], add]
 
     attempt_number: int
     max_repairs: int

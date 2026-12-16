@@ -1,3 +1,5 @@
+import pytest
+
 from src.execution.docker_executor import DockerExecutor
 from src.execution.execution_result import ExecutionStatus
 
@@ -11,8 +13,9 @@ def test_missing_solution(tmp_path):
     assert "solution.py not found" in result.stderr
 
 
-def test_docker_command(tmp_path):
-    executor = DockerExecutor()
+@pytest.mark.parametrize("stream", [False, True])
+def test_docker_command(tmp_path, stream):
+    executor = DockerExecutor(stream_source=stream)
 
     command = executor._build_command(
         tmp_path, "test-container"
@@ -29,6 +32,16 @@ def test_docker_command(tmp_path):
     assert "--pull=never" in command
     assert executor.image in command
     assert "solution.py" in command
+    assert "--pids-limit=64" in command
+    assert "--security-opt=no-new-privileges" in command
+    assert "--memory-swap=128m" in command
+    assert "--log-driver=none" in command
+
+    if stream:
+        assert "--mount" not in command
+        assert str(tmp_path) not in str(command)
+        assert "-c" in command
+        return
 
     mount = command[command.index("--mount") + 1]
 

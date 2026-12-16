@@ -2,7 +2,7 @@
 import json
 
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 from datetime import datetime, timezone
 
 
@@ -20,14 +20,14 @@ class ReportManager:
             exist_ok=True
         )
 
-    def save_report(self, report: dict) -> Path:
+    def save_report(self, report: dict, run_id: UUID | None = None) -> Path:
 
-        run_id = uuid4().hex
+        report_id = str(run_id) if run_id is not None else uuid4().hex
 
-        path = self.base_dir / f"{run_id}.json"
+        path = self.base_dir / f"{report_id}.json"
 
         payload = {
-            "run_id": run_id,
+            "run_id": report_id,
 
             "created_at": datetime.now(
                 timezone.utc

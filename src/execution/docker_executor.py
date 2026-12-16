@@ -1,4 +1,6 @@
 
+import base64
+import os
 import subprocess
 
 from pathlib import Path
@@ -14,12 +16,28 @@ from src.execution.execution_result import (
 from src.execution.output_buffer import OutputBuffer
 
 
+# Runs only in the sandbox. A base64 line separates source from test stdin.
+# Neither user-controlled value is interpolated into the command line.
+_STREAM_RUNNER = """
+__file__ = '/workspace/solution.py'
+def _run():
+    import base64, sys
+    sys.argv = sys.argv[1:]
+    source = base64.b64decode(sys.stdin.buffer.readline().strip(), validate=True)
+    del globals()['_run']
+    exec(compile(source, __file__, 'exec'), globals())
+_run()
+"""
+
+
 class DockerExecutor:
 
     def __init__(
         self,
         timeout: float = 10.0,
-        max_output_bytes: int = 65536
+        max_output_bytes: int = 65536,
+        *,
+        stream_source: bool = os.name == "nt"
     ):
         if timeout <= 0 or max_output_bytes <= 0:
             raise ValueError("Limits must be positive")
@@ -27,6 +45,7 @@ class DockerExecutor:
         self.image = "python:3.12-slim"
         self.timeout = timeout
         self.max_output_bytes = max_output_bytes
+        self.stream_source = stream_source
 
     def _build_command(
         self,
@@ -34,7 +53,7 @@ class DockerExecutor:
         container_name: str
     ) -> list[str]:
 
-        return [
+        command = [
             "docker", "run",
             "--rm",
             "-i",
@@ -50,12 +69,17 @@ class DockerExecutor:
             "--security-opt=no-new-privileges",
             "--user=65534:65534",
             "--log-driver=none",
-            "--mount",
-            f"type=bind,source={workspace},target=/workspace,readonly",
-            "--workdir", "/workspace",
-            self.image,
-            "python", "-B", "-u", "solution.py"
+            "--workdir", "/workspace"
         ]
+        if not self.stream_source:
+            command.extend([
+                "--mount",
+                f"type=bind,source={workspace},target=/workspace,readonly"
+            ])
+        command.extend([self.image, "python", "-B", "-u"])
+        if self.stream_source:
+            command.extend(["-c", _STREAM_RUNNER])
+        return [*command, "solution.py"]
 
     def _cleanup(self, container_name: str) -> str:
 
@@ -127,6 +151,9 @@ class DockerExecutor:
 
             with TemporaryFile() as input_file:
 
+                if self.stream_source:
+                    source = (workspace / "solution.py").read_bytes()
+                    input_file.write(base64.b64encode(source) + b"\n")
                 input_file.write(stdin.encode("utf-8"))
                 input_file.seek(0)
 

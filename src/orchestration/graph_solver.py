@@ -3,6 +3,7 @@ from collections.abc import Callable
 from time import perf_counter
 
 from langgraph.graph import StateGraph, START, END
+from langgraph.types import interrupt
 
 from src.agents.code_generator import CodeGenerator
 from src.agents.code_repair_agent import CodeRepairAgent
@@ -19,6 +20,8 @@ from src.prompts.debugging_prompt import (
 )
 
 from src.orchestration.state import SolverState
+from src.observability.tracing import observe
+from src.observability.usage import track_node
 
 from src.orchestration.models import (
     Attempt,
@@ -129,7 +132,7 @@ class GraphSolver:
 
             return {
                 "status": SolverStatus.SYSTEM_ERROR,
-                "message": str(e)
+                "message": f"Candidate generation failed ({type(e).__name__})"
             }
 
         elapsed = perf_counter() - start
@@ -185,30 +188,36 @@ class GraphSolver:
 
         return update
 
+    @track_node("generate_code")
     def _generate_node(self, state: SolverState):
-        return self._candidate_node(state)
+        with observe("generate_code"):
+            return self._candidate_node(state)
 
+    @track_node("repair_code")
     def _repair_node(self, state: SolverState):
-        return self._candidate_node(state, repair=True)
+        with observe("repair_code"):
+            return self._candidate_node(state, repair=True)
 
     def _review_node(
         self,
         state: SolverState,
-        approve_code: Callable[[str], bool]
+        approve_code: Callable[[str], bool] | None
     ):
 
-        try:
+        status = SolverStatus.REJECTED
+        error = "Code execution rejected"
 
-            if approve_code(state["code"]):
+        if approve_code is None:
+            # LangGraph replays this node on resume. Keep it side-effect free.
+            if interrupt({"kind": "code", "attempt": state["attempt_number"]}) is True:
                 return {}
-
-            status = SolverStatus.REJECTED
-            error = "Code execution rejected"
-
-        except Exception as e:
-
-            status = SolverStatus.SYSTEM_ERROR
-            error = str(e)
+        else:
+            try:
+                if approve_code(state["code"]) is True:
+                    return {}
+            except Exception as e:
+                status = SolverStatus.SYSTEM_ERROR
+                error = str(e)
 
         return {
             "status": status,
@@ -244,10 +253,8 @@ class GraphSolver:
                 workspace, code
             )
 
-            report = self.evaluator.evaluate(
-                workspace,
-                state["test_cases"]
-            )
+            with observe("evaluate"):
+                report = self.evaluator.evaluate(workspace, state["test_cases"])
 
             attempt = Attempt(
                 number=number,
@@ -303,14 +310,15 @@ class GraphSolver:
 
         except Exception as e:
 
+            error = f"Evaluation failed ({type(e).__name__})"
             return {
                 "status": SolverStatus.SYSTEM_ERROR,
-                "message": str(e),
+                "message": error,
                 "attempts": [
                     Attempt(
                         number=number,
                         code=code,
-                        error=str(e),
+                        error=error,
                         generation_time=state["generation_time"],
                         evaluation_time=perf_counter() - start
                     )
@@ -344,9 +352,12 @@ class GraphSolver:
 
         return "repair"
 
-    def build_graph(self, approve_code):
-
-        builder = StateGraph(SolverState)
+    def add_solver_nodes(
+        self,
+        builder: StateGraph,
+        approve_code: Callable[[str], bool] | None = None
+    ):
+        """Attach the generation, review, evaluation and repair loop."""
 
         builder.add_node("generate", self._generate_node)
         builder.add_node("repair", self._repair_node)
@@ -356,8 +367,6 @@ class GraphSolver:
             return self._review_node(state, approve_code)
 
         builder.add_node("review", review)
-
-        builder.add_edge(START, "generate")
 
         candidate_routes = {
             "review": "review",
@@ -395,7 +404,31 @@ class GraphSolver:
             }
         )
 
+    def build_graph(self, approve_code):
+        builder = StateGraph(SolverState)
+        self.add_solver_nodes(builder, approve_code)
+        builder.add_edge(START, "generate")
         return builder.compile()
+
+    def initial_state(
+        self,
+        problem: str,
+        test_cases: list[TestCase]
+    ) -> SolverState:
+        return {
+            "problem": problem,
+            "test_cases": test_cases,
+            "code": "",
+            "report": None,
+            "feedback": {},
+            "attempts": [],
+            "llm_calls": [],
+            "attempt_number": 0,
+            "max_repairs": self.max_repairs,
+            "generation_time": 0.0,
+            "status": None,
+            "message": ""
+        }
 
     def solve(
         self,
@@ -411,23 +444,8 @@ class GraphSolver:
             raise ValueError("Test cases cannot be empty")
 
         graph = self.build_graph(approve_code)
-
-        initial_state: SolverState = {
-            "problem": problem,
-            "test_cases": test_cases,
-            "code": "",
-            "report": None,
-            "feedback": {},
-            "attempts": [],
-            "attempt_number": 0,
-            "max_repairs": self.max_repairs,
-            "generation_time": 0.0,
-            "status": None,
-            "message": ""
-        }
-
         result = graph.invoke(
-            initial_state,
+            self.initial_state(problem, test_cases),
             config={
                 "recursion_limit": (
                     3 * (self.max_repairs + 1) + 5

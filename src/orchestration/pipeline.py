@@ -7,6 +7,7 @@ from src.agents.test_generator_agent import TestGeneratorAgent
 from src.orchestration.graph_solver import GraphSolver
 from src.orchestration.models import SolverResult
 from src.evaluation.models import TestCase
+from src.observability.usage import summarize
 
 
 @dataclass
@@ -23,6 +24,11 @@ class PipelineResult:
 
     message: str = ""
     execution_time: float = 0.0
+    llm_calls: list[dict] = field(default_factory=list)
+
+    @property
+    def usage(self) -> dict:
+        return summarize(self.llm_calls)
 
     @property
     def success(self) -> bool:
@@ -40,6 +46,7 @@ class PipelineResult:
             "success": self.success,
             "message": self.message,
             "execution_time": self.execution_time,
+            "usage": self.usage,
 
             "test_cases": [
                 {
@@ -69,6 +76,15 @@ class CodingPipeline:
         self.test_generator = test_generator
         self.solver = solver
 
+    @staticmethod
+    def validate_request(problem: str, num_tests: int):
+
+        if not problem.strip():
+            raise ValueError("Problem cannot be empty")
+
+        if not 1 <= num_tests <= 10:
+            raise ValueError("Number of tests must be 1-10")
+
     def run(
         self,
         problem: str,
@@ -77,12 +93,7 @@ class CodingPipeline:
         num_tests: int = 6
     ) -> PipelineResult:
 
-        if not problem.strip():
-            raise ValueError("Problem cannot be empty")
-
-        if not 1 <= num_tests <= 10:
-            raise ValueError("Number of tests must be 1-10")
-
+        self.validate_request(problem, num_tests)
         start = perf_counter()
 
         result = PipelineResult(
